@@ -88,8 +88,8 @@ $totalPeminjaman = count($data);
         <div class="stat-card stat-purple">
             <div class="d-flex align-items-center justify-content-between">
                 <div>
-                    <div class="stat-label" style="opacity:0.8">Total Data</div>
-                    <div class="stat-value" style="font-size:1.5rem"><?= $totalPeminjaman ?></div>
+                    <div class="stat-label mt-0">Total Data</div>
+                    <div class="stat-value mt-2" style="font-size:1.6rem"><?= $totalPeminjaman ?></div>
                 </div>
                 <div class="stat-icon"><i class="bi bi-clipboard2-data-fill"></i></div>
             </div>
@@ -99,8 +99,8 @@ $totalPeminjaman = count($data);
         <div class="stat-card stat-red">
             <div class="d-flex align-items-center justify-content-between">
                 <div>
-                    <div class="stat-label" style="opacity:0.8">Total Denda</div>
-                    <div class="stat-value" style="font-size:1.5rem"><?= formatRupiah($totalDenda) ?></div>
+                    <div class="stat-label mt-0">Total Denda</div>
+                    <div class="stat-value mt-2" style="font-size:1.6rem"><?= formatRupiah($totalDenda) ?></div>
                 </div>
                 <div class="stat-icon"><i class="bi bi-cash-stack"></i></div>
             </div>

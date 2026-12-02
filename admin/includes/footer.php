@@ -11,7 +11,7 @@
 <script src="https://cdn.datatables.net/1.13.8/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-<script src="../assets/js/admin.js"></script>
+<script src="../assets/js/admin.js?v=<?= filemtime(__DIR__ . '/../../assets/js/admin.js') ?>"></script>
 
 <?php $flash = getFlash(); if ($flash): ?>
 <script>

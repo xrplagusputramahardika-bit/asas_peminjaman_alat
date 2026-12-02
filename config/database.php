@@ -50,6 +50,21 @@ function requirePetugas() {
     }
 }
 
+function requireBorrower() {
+    if (!isLoggedIn()) {
+        header('Location: login.php');
+        exit;
+    }
+    if (($_SESSION['role'] ?? '') !== 'peminjam') {
+        if (isPetugas()) {
+            header('Location: admin/dashboard.php');
+        } else {
+            header('Location: login.php?error=unauthorized');
+        }
+        exit;
+    }
+}
+
 function formatTanggal($date) {
     if (!$date) return '-';
     $bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];

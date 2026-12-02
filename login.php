@@ -4,9 +4,10 @@ require_once 'config/database.php';
 if (isLoggedIn()) {
     if (isAdmin() || isPetugas()) {
         header('Location: admin/dashboard.php');
-        exit;
+    } else {
+        header('Location: peminjam.php');
     }
-    unset($_SESSION['user_id'], $_SESSION['nama'], $_SESSION['username'], $_SESSION['role']);
+    exit;
 }
 
 $error = '';
@@ -18,14 +19,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ? AND password = ? AND status = 'aktif'");
         $stmt->execute([$username, $hashed]);
         $user = $stmt->fetch();
-        if ($user && !in_array($user['role'], ['admin', 'petugas'], true)) {
-            $error = 'Akun peminjam belum memiliki halaman untuk masuk.';
-        } elseif ($user) {
+        if ($user) {
             $_SESSION['user_id'] = $user['id_user'];
             $_SESSION['nama']    = $user['nama_lengkap'];
             $_SESSION['username']= $user['username'];
             $_SESSION['role']    = $user['role'];
-            header('Location: admin/dashboard.php');
+            header('Location: ' . (in_array($user['role'], ['admin', 'petugas'], true) ? 'admin/dashboard.php' : 'peminjam.php'));
             exit;
         } else { $error = 'Username atau password salah!'; }
     } else { $error = 'Harap isi semua field!'; }
@@ -341,7 +340,7 @@ if (isset($_GET['error']) && $_GET['error'] === 'unauthorized') {
             <div class="login-top">
                 <div class="badge-welcome"><i class="bi bi-lock-fill"></i> Secure Login</div>
                 <h2>Selamat Datang 👋</h2>
-                <p>Masuk ke panel administrasi untuk mengelola sistem peminjaman alat.</p>
+                <p>Masuk untuk mengelola peminjaman atau melihat barang dan riwayat aktivitas Anda.</p>
             </div>
 
             <?php if ($error): ?>

@@ -26,14 +26,46 @@ DELIMITER $$
 -- Prosedur
 --
 CREATE DEFINER=`root`@`localhost` PROCEDURE `sp_ajukan_peminjaman` (IN `p_id_user` INT, IN `p_id_alat` INT, IN `p_jumlah` INT, IN `p_tgl_pinjam` DATE, IN `p_tgl_kembali` DATE)   BEGIN
-    IF fn_pinjam_aktif(p_id_user) >= 3 THEN
+    DECLARE v_id_user INT DEFAULT NULL;
+    DECLARE v_jumlah_aktif INT DEFAULT 0;
+    DECLARE v_id_peminjaman INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_id_user = NULL;
+
+    IF p_jumlah IS NULL OR p_jumlah < 1 OR p_jumlah > 3 THEN
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Peminjam sudah mencapai batas maksimal 3 peminjaman aktif';
-    ELSE
-        INSERT INTO peminjaman (id_user, id_alat, jumlah, tgl_pinjam, tgl_kembali_rencana)
-        VALUES (p_id_user, p_id_alat, p_jumlah, p_tgl_pinjam, p_tgl_kembali);
-        SELECT LAST_INSERT_ID() AS id_peminjaman_baru;
+        SET MESSAGE_TEXT = 'Jumlah peminjaman harus antara 1 sampai 3 unit';
     END IF;
+
+    START TRANSACTION;
+    SELECT id_user INTO v_id_user
+    FROM users
+    WHERE id_user = p_id_user AND role = 'peminjam' AND status = 'aktif'
+    FOR UPDATE;
+
+    IF v_id_user IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Akun peminjam tidak ditemukan atau tidak aktif';
+    END IF;
+
+    SELECT COALESCE(SUM(jumlah), 0) INTO v_jumlah_aktif
+    FROM peminjaman
+    WHERE id_user = p_id_user AND status IN ('menunggu', 'disetujui');
+
+    IF v_jumlah_aktif + p_jumlah > 3 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Batas pinjaman aktif adalah maksimal 3 unit';
+    END IF;
+
+    INSERT INTO peminjaman (id_user, id_alat, jumlah, tgl_pinjam, tgl_kembali_rencana)
+    VALUES (p_id_user, p_id_alat, p_jumlah, p_tgl_pinjam, p_tgl_kembali);
+    SET v_id_peminjaman = LAST_INSERT_ID();
+    COMMIT;
+    SELECT v_id_peminjaman AS id_peminjaman_baru;
 END$$
 
 CREATE DEFINER=`root`@`localhost` PROCEDURE `sp_proses_pengembalian` (IN `p_id_peminjaman` INT, IN `p_id_petugas` INT, IN `p_tgl_kembali` DATE, IN `p_kondisi` VARCHAR(20))   BEGIN
@@ -154,23 +186,24 @@ CREATE TABLE `alat` (
   `nama_alat` varchar(100) NOT NULL,
   `stok` int(11) NOT NULL DEFAULT 0,
   `kondisi` enum('baik','rusak ringan','rusak berat') NOT NULL DEFAULT 'baik',
-  `keterangan` varchar(255) DEFAULT NULL
+  `keterangan` varchar(255) DEFAULT NULL,
+  `gambar` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data untuk tabel `alat`
 --
 
-INSERT INTO `alat` (`id_alat`, `id_kategori`, `kode_alat`, `barcode`, `nama_alat`, `stok`, `kondisi`, `keterangan`) VALUES
-(1, 1, 'ALT-001', 'ALT-001', 'Laptop Praktik', 10, 'baik', NULL),
-(2, 1, 'ALT-002', 'ALT-002', 'Mouse USB', 15, 'baik', NULL),
-(3, 2, 'ALT-003', 'ALT-003', 'Router MikroTik', 5, 'baik', NULL),
-(4, 2, 'ALT-004', 'ALT-004', 'Switch 8 Port', 6, 'baik', NULL),
-(5, 2, 'ALT-005', 'ALT-005', 'Crimping Tool', 8, 'baik', NULL),
-(6, 3, 'ALT-006', 'ALT-006', 'Multimeter Digital', 6, 'baik', NULL),
-(7, 3, 'ALT-007', 'ALT-007', 'Solder Set', 5, 'rusak ringan', NULL),
-(8, 4, 'ALT-008', 'ALT-008', 'Proyektor', 3, 'baik', NULL),
-(9, 1, 'ALT-009', 'ALT-009', 'Keyboard USB', 12, 'baik', NULL);
+INSERT INTO `alat` (`id_alat`, `id_kategori`, `kode_alat`, `barcode`, `nama_alat`, `stok`, `kondisi`, `keterangan`, `gambar`) VALUES
+(1, 1, 'ALT-001', 'ALT-001', 'Laptop Praktik', 10, 'baik', NULL, '1.jpg'),
+(2, 1, 'ALT-002', 'ALT-002', 'Mouse USB', 15, 'baik', NULL, '2.png'),
+(3, 2, 'ALT-003', 'ALT-003', 'Router MikroTik', 5, 'baik', NULL, '3.jpg'),
+(4, 2, 'ALT-004', 'ALT-004', 'Switch 8 Port', 6, 'baik', NULL, '4.jpg'),
+(5, 2, 'ALT-005', 'ALT-005', 'Crimping Tool', 8, 'baik', NULL, '5.jpg'),
+(6, 3, 'ALT-006', 'ALT-006', 'Multimeter Digital', 6, 'baik', NULL, '6.jpeg'),
+(7, 3, 'ALT-007', 'ALT-007', 'Solder Set', 5, 'rusak ringan', NULL, '7.jpg'),
+(8, 4, 'ALT-008', 'ALT-008', 'Proyektor', 3, 'baik', NULL, '8.jpg'),
+(9, 1, 'ALT-009', 'ALT-009', 'Keyboard USB', 12, 'baik', NULL, NULL);
 
 --
 -- Trigger `alat`

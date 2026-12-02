@@ -155,6 +155,11 @@ $counts = $pdo->query("
                                     <i class="bi bi-arrow-return-left"></i>
                                 </a>
                                 <?php endif; ?>
+                                <?php if (in_array($p['status'], ['disetujui', 'dikembalikan'], true)): ?>
+                                <a href="struk.php?jenis=peminjaman&id=<?= (int)$p['id_peminjaman'] ?>" class="btn-action btn-view" title="Cetak Struk Peminjaman" target="_blank" rel="noopener">
+                                    <i class="bi bi-receipt"></i>
+                                </a>
+                                <?php endif; ?>
                                 <?php if ($p['catatan']): ?>
                                 <button class="btn-action btn-view" onclick="Swal.fire({title:'Catatan',text:'<?= addslashes($p['catatan']) ?>',icon:'info',customClass:{popup:'rounded-4'}})" title="Catatan">
                                     <i class="bi bi-chat-dots"></i>

@@ -148,6 +148,7 @@ $preId = (int)($_GET['id_peminjaman'] ?? 0);
                         <th>Keterlambatan</th>
                         <th>Denda</th>
                         <th>Petugas</th>
+                        <th>Struk</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -183,6 +184,11 @@ $preId = (int)($_GET['id_peminjaman'] ?? 0);
                             <?php endif; ?>
                         </td>
                         <td><?= htmlspecialchars($h['nama_petugas']) ?></td>
+                        <td>
+                            <a href="struk.php?jenis=pengembalian&id=<?= (int)$h['id_pengembalian'] ?>" class="btn-action btn-view" title="Cetak Struk Pengembalian" target="_blank" rel="noopener">
+                                <i class="bi bi-receipt"></i>
+                            </a>
+                        </td>
                     </tr>
                     <?php endforeach; ?>
                 </tbody>

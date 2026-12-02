@@ -17,7 +17,7 @@ requirePetugas();
     <!-- DataTables -->
     <link href="https://cdn.datatables.net/1.13.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <!-- Custom Admin CSS -->
-    <link href="../assets/css/admin.css" rel="stylesheet">
+    <link href="../assets/css/admin.css?v=<?= filemtime(__DIR__ . '/../../assets/css/admin.css') ?>" rel="stylesheet">
 </head>
 <body>
 <?php include 'sidebar.php'; ?>

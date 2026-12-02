@@ -88,15 +88,13 @@ $alatPopuler = $pdo->query("
         </div>
     </div>
     <div class="col-xl-6 col-md-12 fade-in" style="animation-delay:0.3s">
-        <div class="stat-card" style="background: linear-gradient(135deg, #1e293b, #334155); color: white;">
-            <div class="d-flex align-items-center justify-content-between">
-                <div>
-                    <div class="stat-label" style="opacity:0.7">Total Denda Terkumpul</div>
-                    <div class="stat-value" style="font-size:1.6rem"><?= formatRupiah($totalDenda) ?></div>
-                </div>
-                <div class="stat-icon" style="background:rgba(255,255,255,0.1)">
-                    <i class="bi bi-cash-stack"></i>
-                </div>
+        <div class="stat-card d-flex align-items-center justify-content-between">
+            <div>
+                <div class="stat-label mt-0">Total Denda Terkumpul</div>
+                <div class="stat-value mt-2" style="font-size:1.85rem"><?= formatRupiah($totalDenda) ?></div>
+            </div>
+            <div class="stat-icon">
+                <i class="bi bi-cash-stack"></i>
             </div>
         </div>
     </div>
@@ -172,16 +170,16 @@ $alatPopuler = $pdo->query("
     <div class="col-lg-4">
         <div class="card slide-up">
             <div class="card-header">
-                <h6 class="mb-0"><i class="bi bi-trophy-fill me-2 text-warning"></i>Alat Terpopuler</h6>
+                <h6 class="mb-0"><i class="bi bi-trophy me-2 text-secondary"></i>Alat Terpopuler</h6>
             </div>
             <div class="card-body">
                 <?php foreach ($alatPopuler as $i => $ap): ?>
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <div class="d-flex align-items-center gap-3">
-                        <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center"><?= $i + 1 ?></span>
+                        <span class="badge rounded-pill" style="background:var(--surface2);color:var(--txt-700);border:1px solid var(--border);width:28px;height:28px;display:flex;align-items:center;justify-content:center"><?= $i + 1 ?></span>
                         <span class="fw-medium"><?= htmlspecialchars($ap['nama_alat']) ?></span>
                     </div>
-                    <span class="badge bg-primary bg-opacity-10 text-primary"><?= $ap['total_pinjam'] ?>x</span>
+                    <span class="badge" style="background:var(--surface2);color:var(--txt-700);border:1px solid var(--border)"><?= $ap['total_pinjam'] ?>x</span>
                 </div>
                 <?php endforeach; ?>
             </div>
@@ -200,15 +198,15 @@ document.addEventListener('DOMContentLoaded', function() {
             datasets: [{
                 label: 'Peminjaman',
                 data: [<?php foreach($chartData as $c) echo $c['total'] . ','; ?>],
-                borderColor: '#6366f1',
-                backgroundColor: 'rgba(99,102,241,0.1)',
-                borderWidth: 3,
+                borderColor: '#4F46E5',
+                backgroundColor: 'rgba(79,70,229,0.08)',
+                borderWidth: 2.5,
                 fill: true,
                 tension: 0.4,
-                pointBackgroundColor: '#6366f1',
+                pointBackgroundColor: '#4F46E5',
                 pointBorderColor: '#fff',
                 pointBorderWidth: 2,
-                pointRadius: 6
+                pointRadius: 5
             }]
         },
         options: {
@@ -230,8 +228,9 @@ document.addEventListener('DOMContentLoaded', function() {
             labels: [<?php foreach($statusData as $s) echo "'" . ucfirst($s['status']) . "',"; ?>],
             datasets: [{
                 data: [<?php foreach($statusData as $s) echo $s['total'] . ','; ?>],
-                backgroundColor: ['#f59e0b', '#10b981', '#ef4444', '#6366f1'],
-                borderWidth: 0,
+                backgroundColor: ['#4F46E5', '#818CF8', '#94A3B8', '#1E293B'],
+                borderWidth: 2,
+                borderColor: '#ffffff',
                 borderRadius: 4
             }]
         },

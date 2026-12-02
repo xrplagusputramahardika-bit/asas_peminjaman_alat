@@ -1,14 +1,27 @@
 <?php $pageTitle = 'Data Alat';
 
+$uploadDir = __DIR__ . '/../uploads/alat';
+if (!is_dir($uploadDir)) {
+    mkdir($uploadDir, 0755, true);
+}
+
 // Handle actions
 if (isset($_GET['action'])) {
     require_once __DIR__ . '/../config/database.php';
     requirePetugas();
-    
+
     if ($_GET['action'] === 'delete' && isset($_GET['id'])) {
         try {
+            $stmt = $pdo->prepare("SELECT gambar FROM alat WHERE id_alat = ?");
+            $stmt->execute([$_GET['id']]);
+            $oldGambar = $stmt->fetchColumn();
+
             $stmt = $pdo->prepare("DELETE FROM alat WHERE id_alat = ?");
             $stmt->execute([$_GET['id']]);
+
+            if ($oldGambar && file_exists($uploadDir . '/' . $oldGambar)) {
+                @unlink($uploadDir . '/' . $oldGambar);
+            }
             setFlash('success', 'Alat berhasil dihapus!');
         } catch (PDOException $e) {
             setFlash('error', 'Gagal menghapus: data masih digunakan di tabel lain.');
@@ -21,7 +34,7 @@ if (isset($_GET['action'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_once __DIR__ . '/../config/database.php';
     requirePetugas();
-    
+
     $id = (int)($_POST['id_alat'] ?? 0);
     $id_kategori = (int)($_POST['id_kategori'] ?? 0);
     $kode_alat = trim($_POST['kode_alat'] ?? '');
@@ -32,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stok = max(0, (int)($_POST['stok'] ?? 0));
     $keterangan = trim($_POST['keterangan'] ?? '') ?: null;
     $prefixYangDiizinkan = ['PC', 'RTR', 'MON', 'SWT', 'KBD', 'PRJ', 'MSE', 'MTR', 'LPT', 'TLS'];
-    
+
     try {
         if ($id_kategori < 1 || $kode_alat === '' || $nama_alat === '') {
             throw new InvalidArgumentException('Kode jenis, nama alat, dan kategori wajib diisi.');
@@ -41,39 +54,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new InvalidArgumentException('Prefix aset atau metode pelacakan tidak valid.');
         }
 
+        // Handle image upload if provided
+        $uploadedFileName = null;
+        if (isset($_FILES['gambar']) && $_FILES['gambar']['error'] !== UPLOAD_ERR_NO_FILE) {
+            if ($_FILES['gambar']['error'] !== UPLOAD_ERR_OK) {
+                throw new InvalidArgumentException('Gagal mengunggah gambar alat.');
+            }
+            if ($_FILES['gambar']['size'] > 2 * 1024 * 1024) {
+                throw new InvalidArgumentException('Ukuran gambar maksimal 2 MB.');
+            }
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($_FILES['gambar']['tmp_name']);
+            $allowedMimes = [
+                'image/jpeg' => 'jpg',
+                'image/png'  => 'png',
+                'image/webp' => 'webp',
+            ];
+            if (!isset($allowedMimes[$mime])) {
+                throw new InvalidArgumentException('Format gambar harus JPG, PNG, atau WEBP.');
+            }
+            $uploadedFileName = 'alat_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $allowedMimes[$mime];
+            if (!move_uploaded_file($_FILES['gambar']['tmp_name'], $uploadDir . '/' . $uploadedFileName)) {
+                throw new RuntimeException('Gagal menyimpan file gambar ke server.');
+            }
+        }
+
         if ($id) {
-            $stmt = $pdo->prepare('SELECT metode_pelacakan, prefix_aset FROM alat WHERE id_alat = ?');
+            $stmt = $pdo->prepare('SELECT metode_pelacakan, prefix_aset, gambar FROM alat WHERE id_alat = ?');
             $stmt->execute([$id]);
             $existing = $stmt->fetch();
             if (!$existing) {
+                if ($uploadedFileName) @unlink($uploadDir . '/' . $uploadedFileName);
                 throw new RuntimeException('Jenis alat tidak ditemukan.');
             }
             if ($existing['metode_pelacakan'] !== $metode_pelacakan) {
+                if ($uploadedFileName) @unlink($uploadDir . '/' . $uploadedFileName);
                 throw new InvalidArgumentException('Metode pelacakan tidak dapat diubah setelah jenis alat dibuat.');
             }
             if ($existing['prefix_aset'] !== $prefix_aset) {
                 $stmt = $pdo->prepare('SELECT COUNT(*) FROM alat_unit WHERE id_alat = ?');
                 $stmt->execute([$id]);
                 if ((int)$stmt->fetchColumn() > 0) {
+                    if ($uploadedFileName) @unlink($uploadDir . '/' . $uploadedFileName);
                     throw new InvalidArgumentException('Prefix tidak dapat diubah setelah unit aset dibuat.');
                 }
             }
-            $stmt = $pdo->prepare("UPDATE alat SET id_kategori=?, kode_alat=?, barcode=?, nama_alat=?, prefix_aset=?, stok=IF(metode_pelacakan='jumlah', ?, stok), keterangan=? WHERE id_alat=?");
-            $stmt->execute([$id_kategori, $kode_alat, $barcode, $nama_alat, $prefix_aset, $stok, $keterangan, $id]);
+
+            $finalGambar = $uploadedFileName ?: $existing['gambar'];
+            if (isset($_POST['hapus_gambar']) && $_POST['hapus_gambar'] === '1' && !$uploadedFileName) {
+                $finalGambar = null;
+            }
+
+            $stmt = $pdo->prepare("UPDATE alat SET id_kategori=?, kode_alat=?, barcode=?, nama_alat=?, prefix_aset=?, stok=IF(metode_pelacakan='jumlah', ?, stok), keterangan=?, gambar=? WHERE id_alat=?");
+            $stmt->execute([$id_kategori, $kode_alat, $barcode, $nama_alat, $prefix_aset, $stok, $keterangan, $finalGambar, $id]);
+
+            if (($uploadedFileName || $finalGambar === null) && $existing['gambar'] && $existing['gambar'] !== $finalGambar) {
+                @unlink($uploadDir . '/' . $existing['gambar']);
+            }
             setFlash('success', 'Alat berhasil diupdate!');
         } else {
-            $stmt = $pdo->prepare("INSERT INTO alat (id_kategori, kode_alat, prefix_aset, barcode, metode_pelacakan, nama_alat, stok, kondisi, keterangan) VALUES (?,?,?,?,?,?,?,?,?)");
-            $stmt->execute([$id_kategori, $kode_alat, $prefix_aset, $barcode, $metode_pelacakan, $nama_alat, $metode_pelacakan === 'jumlah' ? $stok : 0, 'baik', $keterangan]);
+            $stmt = $pdo->prepare("INSERT INTO alat (id_kategori, kode_alat, prefix_aset, barcode, metode_pelacakan, nama_alat, stok, kondisi, keterangan, gambar) VALUES (?,?,?,?,?,?,?,?,?,?)");
+            $stmt->execute([$id_kategori, $kode_alat, $prefix_aset, $barcode, $metode_pelacakan, $nama_alat, $metode_pelacakan === 'jumlah' ? $stok : 0, 'baik', $keterangan, $uploadedFileName]);
             setFlash('success', $metode_pelacakan === 'unit'
                 ? 'Jenis alat berhasil ditambahkan. Tambahkan unit fisiknya melalui Kelola Unit.'
                 : 'Alat massal berhasil ditambahkan!');
         }
     } catch (PDOException $e) {
+        if (!empty($uploadedFileName)) @unlink($uploadDir . '/' . $uploadedFileName);
         error_log('Gagal menyimpan jenis alat: ' . $e->getMessage());
         setFlash('error', $e->getCode() === '23000'
             ? 'Kode jenis alat tersebut sudah digunakan.'
             : 'Gagal menyimpan alat. Periksa kembali data dan koneksi database.');
     } catch (InvalidArgumentException | RuntimeException $e) {
+        if (!empty($uploadedFileName)) @unlink($uploadDir . '/' . $uploadedFileName);
         setFlash('error', $e->getMessage());
     }
     header('Location: alat.php');
@@ -97,28 +150,179 @@ if (isset($_GET['edit'])) {
     $stmt->execute([$_GET['edit']]);
     $editData = $stmt->fetch();
 }
+
+function getAlatIcon($prefix) {
+    return match(strtoupper((string)$prefix)) {
+        'LPT' => 'bi-laptop',
+        'PC'  => 'bi-pc-display',
+        'MON' => 'bi-display',
+        'RTR' => 'bi-router',
+        'SWT' => 'bi-hdd-network',
+        'KBD' => 'bi-keyboard',
+        'MSE' => 'bi-mouse',
+        'PRJ' => 'bi-projector',
+        'MTR' => 'bi-speedometer2',
+        default => 'bi-tools',
+    };
+}
 ?>
 
-<div class="d-flex align-items-center justify-content-between mb-4">
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
     <div>
         <p class="text-muted mb-0">Kelola data alat yang tersedia untuk dipinjam</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+        <div class="btn-group" role="group" aria-label="Mode tampilan">
+            <button type="button" class="btn btn-outline-primary active" id="btnViewCard" onclick="setViewMode('card')">
+                <i class="bi bi-grid-fill me-1"></i>Card
+            </button>
+            <button type="button" class="btn btn-outline-primary" id="btnViewTable" onclick="setViewMode('table')">
+                <i class="bi bi-list-ul me-1"></i>Tabel
+            </button>
+        </div>
         <a href="barcode.php" class="btn btn-outline-primary">
             <i class="bi bi-qr-code me-1"></i>Cetak QR Unit
         </a>
         <button class="btn btn-primary-custom" data-bs-toggle="modal" data-bs-target="#modalAlat" onclick="resetForm()">
-            <i class="bi bi-plus-lg me-2"></i>Tambah Alat
+            <i class="bi bi-plus-lg me-1"></i>Tambah Alat
         </button>
     </div>
 </div>
 
-<div class="card slide-up">
+<!-- Filter & Search Bar (for Card View) -->
+<div class="card mb-4 slide-up" id="cardFilterBar">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control" id="searchAlatCard" placeholder="Cari nama alat, kode, atau barcode..." oninput="filterAlatCards()">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select" id="filterKategoriCard" onchange="filterAlatCards()">
+                    <option value="">Semua Kategori</option>
+                    <?php foreach ($kategoriList as $k): ?>
+                    <option value="<?= htmlspecialchars($k['nama_kategori']) ?>"><?= htmlspecialchars($k['nama_kategori']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select" id="filterMetodeCard" onchange="filterAlatCards()">
+                    <option value="">Semua Pelacakan</option>
+                    <option value="unit">Per unit</option>
+                    <option value="jumlah">Massal</option>
+                </select>
+            </div>
+            <div class="col-md-1 text-end">
+                <span class="text-muted small fw-semibold" id="alatCardCount"><?= count($alatList) ?> alat</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- CARD GRID VIEW -->
+<div class="row g-4 mb-4" id="viewCardContainer">
+    <?php foreach ($alatList as $a):
+        $hasImage = !empty($a['gambar']) && file_exists($uploadDir . '/' . $a['gambar']);
+        $imgUrl = $hasImage ? '../uploads/alat/' . rawurlencode($a['gambar']) : '';
+        $iconClass = getAlatIcon($a['prefix_aset']);
+    ?>
+    <div class="col-xl-3 col-lg-4 col-md-6 alat-card-col fade-in"
+         data-search="<?= htmlspecialchars(strtolower($a['nama_alat'] . ' ' . $a['kode_alat'] . ' ' . ($a['barcode'] ?? '') . ' ' . $a['nama_kategori'])) ?>"
+         data-kategori="<?= htmlspecialchars($a['nama_kategori']) ?>"
+         data-metode="<?= htmlspecialchars($a['metode_pelacakan']) ?>">
+        <div class="card alat-card h-100">
+            <div class="alat-card-media">
+                <?php if ($hasImage): ?>
+                    <img src="<?= $imgUrl ?>" alt="<?= htmlspecialchars($a['nama_alat']) ?>" class="alat-card-img">
+                <?php else: ?>
+                    <div class="alat-card-placeholder">
+                        <i class="bi <?= $iconClass ?>"></i>
+                    </div>
+                <?php endif; ?>
+                <span class="alat-badge-kategori"><?= htmlspecialchars($a['nama_kategori']) ?></span>
+                <span class="alat-badge-metode"><?= $a['metode_pelacakan'] === 'unit' ? 'Per unit' : 'Massal' ?></span>
+            </div>
+
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+                    <h6 class="fw-bold mb-0 text-truncate" title="<?= htmlspecialchars($a['nama_alat']) ?>" style="color:var(--txt-900)">
+                        <?= htmlspecialchars($a['nama_alat']) ?>
+                    </h6>
+                </div>
+                <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+                    <code><?= htmlspecialchars($a['kode_alat']) ?></code>
+                    <small class="text-muted">Prefix: <?= htmlspecialchars($a['prefix_aset']) ?></small>
+                    <?php if ($a['barcode']): ?>
+                    <small class="text-muted"><i class="bi bi-upc me-1"></i><?= htmlspecialchars($a['barcode']) ?></small>
+                    <?php endif; ?>
+                </div>
+
+                <?php if (!empty($a['keterangan'])): ?>
+                <p class="text-muted small mb-3" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+                    <?= htmlspecialchars($a['keterangan']) ?>
+                </p>
+                <?php endif; ?>
+
+                <div class="alat-stats-row mt-auto">
+                    <div class="alat-stat-box">
+                        <span class="alat-stat-lbl">Tersedia</span>
+                        <span class="alat-stat-val <?= $a['stok_tersedia'] <= 2 ? 'text-danger' : '' ?>"><?= $a['stok_tersedia'] ?></span>
+                    </div>
+                    <div class="alat-stat-divider"></div>
+                    <div class="alat-stat-box">
+                        <span class="alat-stat-lbl">Dipinjam</span>
+                        <span class="alat-stat-val"><?= $a['sedang_dipinjam'] ?></span>
+                    </div>
+                    <div class="alat-stat-divider"></div>
+                    <div class="alat-stat-box">
+                        <span class="alat-stat-lbl">Total</span>
+                        <span class="alat-stat-val"><?= $a['total_aset'] ?></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="alat-card-footer">
+                <?php if ($a['metode_pelacakan'] === 'unit'): ?>
+                <a href="unit.php?id_alat=<?= $a['id_alat'] ?>" class="btn btn-sm btn-outline-primary flex-grow-1">
+                    <i class="bi bi-upc-scan me-1"></i>Kelola Unit
+                </a>
+                <?php else: ?>
+                <span class="text-muted small flex-grow-1"><i class="bi bi-boxes me-1"></i>Stok massal</span>
+                <?php endif; ?>
+                <div class="d-flex gap-1">
+                    <button class="btn-action btn-edit" onclick="editAlat(<?= htmlspecialchars(json_encode($a), ENT_QUOTES, 'UTF-8') ?>)" title="Edit">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn-action btn-delete" onclick="confirmDelete('alat.php?action=delete&id=<?= $a['id_alat'] ?>', '<?= addslashes($a['nama_alat']) ?>')" title="Hapus">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endforeach; ?>
+</div>
+
+<div class="card slide-up mb-4" id="emptyCardState" style="display:none">
+    <div class="card-body">
+        <div class="empty-state">
+            <i class="bi bi-inbox"></i>
+            <h6 class="fw-bold">Tidak ada alat ditemukan</h6>
+            <p class="small mb-0">Coba ubah kata kunci pencarian atau filter kategori</p>
+        </div>
+    </div>
+</div>
+
+<!-- TABLE VIEW (Optional Toggle) -->
+<div class="card slide-up" id="viewTableContainer" style="display:none">
     <div class="card-body">
         <div class="table-responsive">
             <table class="table" id="tableAlat">
                 <thead>
                     <tr>
+                        <th>Gambar</th>
                         <th>Kode Jenis</th>
                         <th>Barcode Pabrik</th>
                         <th>Nama Alat</th>
@@ -130,15 +334,28 @@ if (isset($_GET['edit'])) {
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($alatList as $a): ?>
+                    <?php foreach ($alatList as $a):
+                        $hasImage = !empty($a['gambar']) && file_exists($uploadDir . '/' . $a['gambar']);
+                        $imgUrl = $hasImage ? '../uploads/alat/' . rawurlencode($a['gambar']) : '';
+                        $iconClass = getAlatIcon($a['prefix_aset']);
+                    ?>
                     <tr>
+                        <td>
+                            <?php if ($hasImage): ?>
+                            <img src="<?= $imgUrl ?>" alt="<?= htmlspecialchars($a['nama_alat']) ?>" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
+                            <?php else: ?>
+                            <div style="width:44px;height:44px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--txt-500)">
+                                <i class="bi <?= $iconClass ?>"></i>
+                            </div>
+                            <?php endif; ?>
+                        </td>
                         <td><code><?= htmlspecialchars($a['kode_alat']) ?></code><br><small class="text-muted">Prefix aset: <?= htmlspecialchars($a['prefix_aset']) ?></small></td>
                         <td><?= $a['barcode'] ? '<code>' . htmlspecialchars($a['barcode']) . '</code>' : '<span class="text-muted">-</span>' ?></td>
                         <td class="fw-medium"><?= htmlspecialchars($a['nama_alat']) ?></td>
                         <td><?= htmlspecialchars($a['nama_kategori']) ?></td>
                         <td><span class="fw-bold <?= $a['stok_tersedia'] <= 2 ? 'text-danger' : 'text-success' ?>"><?= $a['stok_tersedia'] ?></span></td>
                         <td><span class="text-warning fw-semibold"><?= $a['sedang_dipinjam'] ?></span></td>
-                        <td><span class="badge bg-primary-subtle text-primary"><?= $a['metode_pelacakan'] === 'unit' ? 'Per unit' : 'Massal' ?></span></td>
+                        <td><span class="badge" style="background:var(--surface2);color:var(--txt-700);border:1px solid var(--border)"><?= $a['metode_pelacakan'] === 'unit' ? 'Per unit' : 'Massal' ?></span></td>
                         <td>
                             <div class="d-flex gap-1">
                                 <?php if ($a['metode_pelacakan'] === 'unit'): ?>
@@ -170,10 +387,26 @@ if (isset($_GET['edit'])) {
                 <h5 class="modal-title" id="modalTitle"><i class="bi bi-plus-circle me-2"></i>Tambah Alat</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST">
+            <form method="POST" enctype="multipart/form-data">
                 <div class="modal-body">
                     <input type="hidden" name="id_alat" id="id_alat">
+                    <input type="hidden" name="hapus_gambar" id="hapus_gambar" value="0">
                     <div class="row g-3">
+                        <div class="col-md-12">
+                            <label class="form-label">Gambar Alat</label>
+                            <div class="d-flex align-items-center gap-3 flex-wrap">
+                                <div id="gambarPreviewBox" class="alat-upload-preview">
+                                    <i class="bi bi-image text-muted fs-3"></i>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <input type="file" class="form-control" name="gambar" id="gambar" accept="image/jpeg,image/png,image/webp" onchange="previewGambarAlat(this)">
+                                    <div class="d-flex align-items-center justify-content-between mt-1">
+                                        <small class="text-muted">Format JPG, PNG, atau WEBP (maks. 2 MB)</small>
+                                        <button type="button" class="btn btn-sm btn-link text-danger p-0 text-decoration-none" id="btnHapusGambar" style="display:none" onclick="clearGambarPreview()">Hapus gambar</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                         <div class="col-md-6">
                             <label class="form-label">Kode Jenis (internal) <span class="text-danger">*</span></label>
                             <input type="text" class="form-control" name="kode_alat" id="kode_alat" required placeholder="JENIS-001">
@@ -207,7 +440,7 @@ if (isset($_GET['edit'])) {
                             </button>
                             <div class="form-text">Barcode pabrik mengenali model, bukan unit aset.</div>
                         </div>
-                        <div class="col-md-12">
+                        <div class="col-md-6">
                             <label class="form-label">Nama Alat <span class="text-danger">*</span></label>
                             <input type="text" class="form-control" name="nama_alat" id="nama_alat" required>
                         </div>
@@ -255,11 +488,72 @@ let alatBarcodeScannerStarting = false;
 let alatBarcodeScannerRunning = false;
 let alatBarcodeScannerStopRequested = false;
 let alatBarcodeScanHandled = false;
+let dataTableInstance = null;
 
 document.addEventListener('DOMContentLoaded', function() {
-    initDataTable('#tableAlat');
+    const savedMode = localStorage.getItem('alatViewMode') || 'card';
+    setViewMode(savedMode);
     document.getElementById('modalAlat').addEventListener('hidden.bs.modal', stopAlatBarcodeScanner);
 });
+
+function setViewMode(mode) {
+    const isCard = mode === 'card';
+    document.getElementById('viewCardContainer').style.display = isCard ? '' : 'none';
+    document.getElementById('cardFilterBar').style.display = isCard ? '' : 'none';
+    document.getElementById('viewTableContainer').style.display = isCard ? 'none' : '';
+    document.getElementById('emptyCardState').style.display = 'none';
+
+    document.getElementById('btnViewCard').classList.toggle('active', isCard);
+    document.getElementById('btnViewTable').classList.toggle('active', !isCard);
+    localStorage.setItem('alatViewMode', mode);
+
+    if (!isCard && !dataTableInstance) {
+        dataTableInstance = initDataTable('#tableAlat');
+    }
+    if (isCard) {
+        filterAlatCards();
+    }
+}
+
+function filterAlatCards() {
+    const q = document.getElementById('searchAlatCard').value.toLowerCase().trim();
+    const kat = document.getElementById('filterKategoriCard').value;
+    const met = document.getElementById('filterMetodeCard').value;
+    let visible = 0;
+
+    document.querySelectorAll('.alat-card-col').forEach(col => {
+        const matchQ = !q || col.dataset.search.includes(q);
+        const matchK = !kat || col.dataset.kategori === kat;
+        const matchM = !met || col.dataset.metode === met;
+        const show = matchQ && matchK && matchM;
+        col.style.display = show ? '' : 'none';
+        if (show) visible++;
+    });
+
+    document.getElementById('alatCardCount').textContent = visible + ' alat';
+    document.getElementById('emptyCardState').style.display = visible === 0 ? '' : 'none';
+}
+
+function previewGambarAlat(input) {
+    const box = document.getElementById('gambarPreviewBox');
+    const btnHapus = document.getElementById('btnHapusGambar');
+    if (input.files && input.files[0]) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            box.innerHTML = `<img src="${e.target.result}" alt="Preview">`;
+            btnHapus.style.display = '';
+            document.getElementById('hapus_gambar').value = '0';
+        };
+        reader.readAsDataURL(input.files[0]);
+    }
+}
+
+function clearGambarPreview() {
+    document.getElementById('gambar').value = '';
+    document.getElementById('gambarPreviewBox').innerHTML = '<i class="bi bi-image text-muted fs-3"></i>';
+    document.getElementById('btnHapusGambar').style.display = 'none';
+    document.getElementById('hapus_gambar').value = '1';
+}
 
 async function startAlatBarcodeScanner() {
     if (alatBarcodeScanner || alatBarcodeScannerStarting) return;
@@ -327,11 +621,7 @@ async function startAlatBarcodeScanner() {
             SecurityError: 'Kamera hanya dapat digunakan melalui localhost atau HTTPS.'
         };
         if (alatBarcodeScanner) {
-            try {
-                alatBarcodeScanner.clear();
-            } catch (cleanupError) {
-                console.error('Gagal membersihkan scanner barcode alat:', cleanupError);
-            }
+            try { alatBarcodeScanner.clear(); } catch (cleanupError) {}
         }
         alatBarcodeScanner = null;
         alatBarcodeScannerRunning = false;
@@ -351,19 +641,16 @@ async function stopAlatBarcodeScanner() {
         alatBarcodeScannerStopRequested = true;
         return;
     }
-
     const scanner = alatBarcodeScanner;
     if (scanner) {
         try {
             if (alatBarcodeScannerRunning) await scanner.stop();
             scanner.clear();
         } catch (error) {
-            console.error('Gagal menghentikan scanner barcode alat:', error);
             showToast('error', 'Gagal menghentikan kamera. Tutup modal atau muat ulang halaman.');
             return;
         }
     }
-
     alatBarcodeScanner = null;
     alatBarcodeScannerRunning = false;
     alatBarcodeScannerStopRequested = false;
@@ -386,6 +673,8 @@ function resetForm() {
     document.getElementById('metode_pelacakan').disabled = false;
     document.getElementById('metodePelacakanValue').value = 'unit';
     document.getElementById('keterangan').value = '';
+    clearGambarPreview();
+    document.getElementById('hapus_gambar').value = '0';
     toggleMetodePelacakan();
 }
 
@@ -395,7 +684,7 @@ function editAlat(data) {
     document.getElementById('id_alat').value = data.id_alat;
     document.getElementById('kode_alat').value = data.kode_alat;
     document.getElementById('prefix_aset').value = data.prefix_aset;
-    document.getElementById('barcode').value = data.barcode;
+    document.getElementById('barcode').value = data.barcode || '';
     document.getElementById('nama_alat').value = data.nama_alat;
     document.getElementById('id_kategori').value = data.id_kategori;
     document.getElementById('stok').value = data.stok;
@@ -403,6 +692,19 @@ function editAlat(data) {
     document.getElementById('metode_pelacakan').disabled = true;
     document.getElementById('metodePelacakanValue').value = data.metode_pelacakan;
     document.getElementById('keterangan').value = data.keterangan || '';
+    document.getElementById('gambar').value = '';
+    document.getElementById('hapus_gambar').value = '0';
+
+    const box = document.getElementById('gambarPreviewBox');
+    const btnHapus = document.getElementById('btnHapusGambar');
+    if (data.gambar) {
+        box.innerHTML = `<img src="../uploads/alat/${encodeURIComponent(data.gambar)}" alt="Preview">`;
+        btnHapus.style.display = '';
+    } else {
+        box.innerHTML = '<i class="bi bi-image text-muted fs-3"></i>';
+        btnHapus.style.display = 'none';
+    }
+
     toggleMetodePelacakan();
     new bootstrap.Modal(document.getElementById('modalAlat')).show();
 }

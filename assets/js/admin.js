@@ -4,6 +4,11 @@
 
 /* ============ SIDEBAR ============ */
 function toggleSidebar() {
+    if (window.innerWidth >= 992) {
+        document.body.classList.toggle('sidebar-collapsed');
+        localStorage.setItem('sidebarCollapsed', document.body.classList.contains('sidebar-collapsed') ? '1' : '0');
+        return;
+    }
     const sidebar = document.getElementById('sidebar');
     const overlay = document.getElementById('sidebarOverlay');
     if (!sidebar || !overlay) return;
@@ -11,8 +16,14 @@ function toggleSidebar() {
     overlay.classList.toggle('show');
 }
 
+(function () {
+    if (window.innerWidth >= 992 && localStorage.getItem('sidebarCollapsed') === '1') {
+        document.body.classList.add('sidebar-collapsed');
+    }
+})();
+
 window.addEventListener('resize', () => {
-    if (window.innerWidth > 992) {
+    if (window.innerWidth >= 992) {
         const s = document.getElementById('sidebar');
         const o = document.getElementById('sidebarOverlay');
         if (s) s.classList.remove('show');

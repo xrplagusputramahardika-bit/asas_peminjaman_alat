@@ -63,6 +63,7 @@ $pdo->exec("
 addColumn($pdo, 'alat', 'prefix_aset', "VARCHAR(3) NOT NULL DEFAULT 'TLS' AFTER kode_alat");
 addColumn($pdo, 'alat', 'metode_pelacakan', "ENUM('unit','jumlah') NOT NULL DEFAULT 'unit' AFTER barcode");
 addColumn($pdo, 'alat', 'barcode_lama', 'VARCHAR(30) DEFAULT NULL AFTER barcode');
+addColumn($pdo, 'alat', 'gambar', 'VARCHAR(255) DEFAULT NULL AFTER keterangan');
 
 if (indexExists($pdo, 'alat', 'uq_alat_barcode')) {
     $pdo->exec('ALTER TABLE alat DROP INDEX uq_alat_barcode');

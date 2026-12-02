@@ -42,7 +42,7 @@ if ($unit) {
     exit;
 }
 
-$stmt = $pdo->prepare('SELECT COUNT(*) FROM alat WHERE barcode = ?');
+$stmt = $pdo->prepare('SELECT COUNT(*) FROM alat WHERE barcode = ? AND diarsipkan = 0');
 $stmt->execute([$barcode]);
 $barcodeMatches = (int)$stmt->fetchColumn();
 if ($barcodeMatches > 1) {
@@ -58,7 +58,7 @@ $stmt = $pdo->prepare("
     FROM alat a
     JOIN kategori k ON k.id_kategori = a.id_kategori
     JOIN v_inventaris_alat v ON v.id_alat = a.id_alat
-    WHERE a.barcode = ? OR a.kode_alat = ?
+    WHERE (a.barcode = ? OR a.kode_alat = ?) AND a.diarsipkan = 0
     LIMIT 1
 ");
 $stmt->execute([$barcode, $barcode]);

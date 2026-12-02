@@ -1,7 +1,7 @@
 <?php $pageTitle = 'Dashboard'; include 'includes/header.php';
 
 // Stats
-$totalAlat = $pdo->query("SELECT COALESCE(SUM(total_aset), 0) FROM v_inventaris_alat")->fetchColumn();
+$totalAlat = $pdo->query("SELECT COALESCE(SUM(total_aset), 0) FROM v_inventaris_alat WHERE diarsipkan = 0")->fetchColumn();
 $totalUser = $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'peminjam'")->fetchColumn();
 $totalPeminjaman = $pdo->query("SELECT COUNT(*) FROM peminjaman")->fetchColumn();
 $menunggu = $pdo->query("SELECT COUNT(*) FROM peminjaman WHERE status = 'menunggu'")->fetchColumn();

@@ -10,21 +10,31 @@ if (isset($_GET['action'])) {
     require_once __DIR__ . '/../config/database.php';
     requirePetugas();
 
-    if ($_GET['action'] === 'delete' && isset($_GET['id'])) {
+    if (in_array($_GET['action'], ['archive', 'restore'], true) && isset($_GET['id'])) {
         try {
-            $stmt = $pdo->prepare("SELECT gambar FROM alat WHERE id_alat = ?");
-            $stmt->execute([$_GET['id']]);
-            $oldGambar = $stmt->fetchColumn();
-
-            $stmt = $pdo->prepare("DELETE FROM alat WHERE id_alat = ?");
-            $stmt->execute([$_GET['id']]);
-
-            if ($oldGambar && file_exists($uploadDir . '/' . $oldGambar)) {
-                @unlink($uploadDir . '/' . $oldGambar);
+            $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+            if (!$id || $id < 1) {
+                throw new InvalidArgumentException('Jenis alat tidak valid.');
             }
-            setFlash('success', 'Alat berhasil dihapus!');
+
+            $diarsipkan = $_GET['action'] === 'archive' ? 1 : 0;
+            $stmt = $pdo->prepare('UPDATE alat SET diarsipkan = ? WHERE id_alat = ?');
+            $stmt->execute([$diarsipkan, $id]);
+            if ($stmt->rowCount() === 0) {
+                $stmt = $pdo->prepare('SELECT diarsipkan FROM alat WHERE id_alat = ?');
+                $stmt->execute([$id]);
+                if ($stmt->fetchColumn() === false) {
+                    throw new RuntimeException('Jenis alat tidak ditemukan.');
+                }
+            }
+            setFlash('success', $diarsipkan
+                ? 'Alat berhasil diarsipkan. Riwayat dan foto tetap tersimpan.'
+                : 'Alat berhasil dipulihkan dan tersedia kembali.');
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            setFlash('error', $e->getMessage());
         } catch (PDOException $e) {
-            setFlash('error', 'Gagal menghapus: data masih digunakan di tabel lain.');
+            error_log('Gagal mengubah status arsip alat: ' . $e->getMessage());
+            setFlash('error', 'Gagal mengubah status arsip alat. Periksa koneksi database.');
         }
         header('Location: alat.php');
         exit;
@@ -169,7 +179,7 @@ function getAlatIcon($prefix) {
 
 <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
     <div>
-        <p class="text-muted mb-0">Kelola data alat yang tersedia untuk dipinjam</p>
+        <p class="text-muted mb-0">Kelola data alat, termasuk alat yang diarsipkan</p>
     </div>
     <div class="d-flex gap-2 align-items-center flex-wrap">
         <div class="btn-group" role="group" aria-label="Mode tampilan">
@@ -250,6 +260,9 @@ function getAlatIcon($prefix) {
                     <h6 class="fw-bold mb-0 text-truncate" title="<?= htmlspecialchars($a['nama_alat']) ?>" style="color:var(--txt-900)">
                         <?= htmlspecialchars($a['nama_alat']) ?>
                     </h6>
+                    <?php if ($a['diarsipkan']): ?>
+                    <span class="badge text-bg-secondary flex-shrink-0">Diarsipkan</span>
+                    <?php endif; ?>
                 </div>
                 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
                     <code><?= htmlspecialchars($a['kode_alat']) ?></code>
@@ -295,9 +308,15 @@ function getAlatIcon($prefix) {
                     <button class="btn-action btn-edit" onclick="editAlat(<?= htmlspecialchars(json_encode($a), ENT_QUOTES, 'UTF-8') ?>)" title="Edit">
                         <i class="bi bi-pencil"></i>
                     </button>
-                    <button class="btn-action btn-delete" onclick="confirmDelete('alat.php?action=delete&id=<?= $a['id_alat'] ?>', '<?= addslashes($a['nama_alat']) ?>')" title="Hapus">
-                        <i class="bi bi-trash"></i>
+                    <?php if ($a['diarsipkan']): ?>
+                    <button class="btn-action btn-approve" onclick="confirmAction('alat.php?action=restore&id=<?= $a['id_alat'] ?>', 'Pulihkan alat?', 'Alat akan tersedia kembali untuk peminjam.', 'question', 'Pulihkan', '#10b981')" title="Pulihkan">
+                        <i class="bi bi-arrow-counterclockwise"></i>
                     </button>
+                    <?php else: ?>
+                    <button class="btn-action btn-view" onclick="confirmAction('alat.php?action=archive&id=<?= $a['id_alat'] ?>', 'Arsipkan alat?', 'Alat tidak akan tampil di katalog peminjam. Riwayat peminjaman dan foto tetap tersimpan.', 'warning', 'Arsipkan', '#6366f1')" title="Arsipkan">
+                        <i class="bi bi-archive"></i>
+                    </button>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -351,7 +370,12 @@ function getAlatIcon($prefix) {
                         </td>
                         <td><code><?= htmlspecialchars($a['kode_alat']) ?></code><br><small class="text-muted">Prefix aset: <?= htmlspecialchars($a['prefix_aset']) ?></small></td>
                         <td><?= $a['barcode'] ? '<code>' . htmlspecialchars($a['barcode']) . '</code>' : '<span class="text-muted">-</span>' ?></td>
-                        <td class="fw-medium"><?= htmlspecialchars($a['nama_alat']) ?></td>
+                        <td class="fw-medium">
+                            <?= htmlspecialchars($a['nama_alat']) ?>
+                            <?php if ($a['diarsipkan']): ?>
+                            <span class="badge text-bg-secondary ms-1">Diarsipkan</span>
+                            <?php endif; ?>
+                        </td>
                         <td><?= htmlspecialchars($a['nama_kategori']) ?></td>
                         <td><span class="fw-bold <?= $a['stok_tersedia'] <= 2 ? 'text-danger' : 'text-success' ?>"><?= $a['stok_tersedia'] ?></span></td>
                         <td><span class="text-warning fw-semibold"><?= $a['sedang_dipinjam'] ?></span></td>
@@ -366,9 +390,15 @@ function getAlatIcon($prefix) {
                                 <button class="btn-action btn-edit" onclick="editAlat(<?= htmlspecialchars(json_encode($a), ENT_QUOTES, 'UTF-8') ?>)" title="Edit">
                                     <i class="bi bi-pencil"></i>
                                 </button>
-                                <button class="btn-action btn-delete" onclick="confirmDelete('alat.php?action=delete&id=<?= $a['id_alat'] ?>', '<?= addslashes($a['nama_alat']) ?>')" title="Hapus">
-                                    <i class="bi bi-trash"></i>
+                                <?php if ($a['diarsipkan']): ?>
+                                <button class="btn-action btn-approve" onclick="confirmAction('alat.php?action=restore&id=<?= $a['id_alat'] ?>', 'Pulihkan alat?', 'Alat akan tersedia kembali untuk peminjam.', 'question', 'Pulihkan', '#10b981')" title="Pulihkan">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
                                 </button>
+                                <?php else: ?>
+                                <button class="btn-action btn-view" onclick="confirmAction('alat.php?action=archive&id=<?= $a['id_alat'] ?>', 'Arsipkan alat?', 'Alat tidak akan tampil di katalog peminjam. Riwayat peminjaman dan foto tetap tersimpan.', 'warning', 'Arsipkan', '#6366f1')" title="Arsipkan">
+                                    <i class="bi bi-archive"></i>
+                                </button>
+                                <?php endif; ?>
                             </div>
                         </td>
                     </tr>

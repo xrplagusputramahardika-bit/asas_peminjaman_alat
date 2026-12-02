@@ -12,6 +12,7 @@ $adminMenuItems = [
     ['icon' => 'bi-qr-code', 'text' => 'Cetak QR Unit', 'link' => 'barcode.php', 'page' => 'barcode'],
     ['icon' => 'bi-file-earmark-bar-graph-fill', 'text' => 'Laporan', 'link' => 'laporan.php', 'page' => 'laporan'],
     ['icon' => 'bi-clock-history', 'text' => 'Log Aktivitas', 'link' => 'log.php', 'page' => 'log'],
+    ['icon' => 'bi-database-fill-gear', 'text' => 'Backup & Restore', 'link' => 'cadangan.php', 'page' => 'cadangan'],
 ];
 $petugasMenuItems = [
     ['icon' => 'bi-grid-1x2-fill', 'text' => 'Dashboard', 'link' => 'dashboard.php', 'page' => 'dashboard'],

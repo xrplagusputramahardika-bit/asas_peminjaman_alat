@@ -1,75 +1,61 @@
-<?php $pageTitle = 'Log Aktivitas'; include 'includes/header.php';
+<?php
+$pageTitle = 'Log Aktivitas';
+include 'includes/header.php';
 
 $logs = $pdo->query("
-    SELECT l.*, u.nama_lengkap, u.role
+    SELECT l.id_log, l.waktu, l.id_user, u.nama_lengkap, u.role,
+        l.aktivitas, l.keterangan
     FROM log_aktivitas l
-    LEFT JOIN users u ON l.id_user = u.id_user
-    ORDER BY l.waktu DESC
+    LEFT JOIN users u ON u.id_user = l.id_user
+    ORDER BY l.waktu DESC, l.id_log DESC
 ")->fetchAll();
-
-// Group by date
-$grouped = [];
-foreach ($logs as $log) {
-    $date = date('Y-m-d', strtotime($log['waktu']));
-    $grouped[$date][] = $log;
-}
 ?>
 
 <div class="d-flex align-items-center justify-content-between mb-4">
-    <p class="text-muted mb-0">Riwayat seluruh aktivitas dalam sistem</p>
+    <p class="text-muted mb-0">Riwayat seluruh aktivitas yang tercatat di sistem</p>
     <span class="badge bg-primary bg-opacity-10 text-primary fs-6"><?= count($logs) ?> aktivitas</span>
 </div>
 
-<?php foreach ($grouped as $date => $items): ?>
-<div class="mb-4 fade-in">
-    <h6 class="fw-bold text-muted mb-3">
-        <i class="bi bi-calendar3 me-2"></i><?= formatTanggal($date) ?>
-    </h6>
-    <div class="card">
-        <div class="card-body p-0">
-            <?php foreach ($items as $i => $log): 
-                $icon = 'bi-activity';
-                $color = '#6366f1';
-                if (str_contains($log['aktivitas'], 'PENGAJUAN')) { $icon = 'bi-plus-circle-fill'; $color = '#06b6d4'; }
-                elseif (str_contains($log['aktivitas'], 'DISETUJUI')) { $icon = 'bi-check-circle-fill'; $color = '#10b981'; }
-                elseif (str_contains($log['aktivitas'], 'DITOLAK')) { $icon = 'bi-x-circle-fill'; $color = '#ef4444'; }
-                elseif (str_contains($log['aktivitas'], 'DIKEMBALIKAN')) { $icon = 'bi-arrow-return-left'; $color = '#8b5cf6'; }
-            ?>
-            <div class="d-flex align-items-start gap-3 p-3 <?= $i < count($items)-1 ? 'border-bottom' : '' ?>">
-                <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width:40px;height:40px;background:<?= $color ?>15">
-                    <i class="bi <?= $icon ?>" style="color:<?= $color ?>"></i>
-                </div>
-                <div class="flex-grow-1">
-                    <div class="d-flex align-items-center justify-content-between">
-                        <div>
-                            <span class="fw-semibold"><?= htmlspecialchars($log['aktivitas']) ?></span>
-                            <?php if ($log['nama_lengkap']): ?>
-                            <span class="text-muted small ms-2">oleh <?= htmlspecialchars($log['nama_lengkap']) ?></span>
-                            <?php endif; ?>
-                        </div>
-                        <small class="text-muted"><?= date('H:i:s', strtotime($log['waktu'])) ?></small>
-                    </div>
-                    <?php if ($log['keterangan']): ?>
-                    <p class="text-muted small mb-0 mt-1"><?= htmlspecialchars($log['keterangan']) ?></p>
-                    <?php endif; ?>
-                </div>
-            </div>
-            <?php endforeach; ?>
-        </div>
+<div class="card slide-up">
+    <div class="card-header">
+        <h6 class="mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Data Log Aktivitas</h6>
     </div>
-</div>
-<?php endforeach; ?>
-
-<?php if (empty($logs)): ?>
-<div class="card">
     <div class="card-body">
-        <div class="empty-state">
-            <i class="bi bi-clock-history d-block"></i>
-            <h5 class="fw-bold text-muted">Belum Ada Aktivitas</h5>
-            <p class="text-muted">Log aktivitas akan muncul di sini</p>
+        <div class="table-responsive">
+            <table class="table" id="tableLog">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Waktu</th>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Aktivitas</th>
+                        <th>Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($logs as $log): ?>
+                    <tr>
+                        <td><?= (int)$log['id_log'] ?></td>
+                        <td data-order="<?= htmlspecialchars($log['waktu']) ?>"><?= date('d-m-Y H:i:s', strtotime($log['waktu'])) ?></td>
+                        <td><?= htmlspecialchars($log['nama_lengkap'] ?? 'User dihapus') ?></td>
+                        <td><?= htmlspecialchars(ucfirst($log['role'] ?? '-')) ?></td>
+                        <td><?= htmlspecialchars($log['aktivitas']) ?></td>
+                        <td><?= htmlspecialchars($log['keterangan'] ?? '-') ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
-<?php endif; ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (window.jQuery && window.jQuery.fn.DataTable) {
+        initDataTable('#tableLog', { order: [[1, 'desc']] });
+    }
+});
+</script>
 
 <?php include 'includes/footer.php'; ?>

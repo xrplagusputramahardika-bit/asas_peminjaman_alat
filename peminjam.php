@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new InvalidArgumentException('Tanggal kembali harus sama atau setelah tanggal pinjam.');
         }
 
-        $checkItem = $pdo->prepare('SELECT stok_tersedia FROM v_inventaris_alat WHERE id_alat = ?');
+        $checkItem = $pdo->prepare('SELECT stok_tersedia FROM v_inventaris_alat WHERE id_alat = ? AND diarsipkan = 0');
         $checkItem->execute([$idAlat]);
         $stokTersedia = $checkItem->fetchColumn();
         if ($stokTersedia === false || $jumlah > (int)$stokTersedia) {
@@ -61,6 +61,7 @@ $barang = $pdo->query("
         v.stok_tersedia, a.gambar
     FROM v_inventaris_alat v
     JOIN alat a ON a.id_alat = v.id_alat
+    WHERE v.diarsipkan = 0
     ORDER BY v.nama_alat
 ")->fetchAll();
 

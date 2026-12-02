@@ -3,7 +3,7 @@ $pageTitle = 'Inventaris Alat';
 include 'includes/header.php';
 
 $inventaris = $pdo->query("
-    SELECT * FROM v_inventaris_alat ORDER BY nama_alat
+    SELECT * FROM v_inventaris_alat WHERE diarsipkan = 0 ORDER BY nama_alat
 ")->fetchAll();
 
 $totalAlat = array_sum(array_column($inventaris, 'stok_tersedia'));
